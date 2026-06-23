@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Firebase Instant Sync Notes App</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --error-bg: #fef2f2;
+      --error-text: #b91c1c;
+      --success-bg: #f0fdf4;
+      --success-text: #15803d;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 1rem;
+    }
+
+    .view-container {
+      background: var(--surface);
+      width: 100%;
+      max-width: 450px;
+      padding: 2rem;
+      border-radius: 12px;
+      box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+      display: none;
+    }
+
+    .view-container.active { display: block; }
+    #dashboardView { max-width: 600px; }
+
+    h2 { text-align: center; margin-bottom: 1.5rem; color: var(--text); }
+    .form-group { margin-bottom: 1rem; }
+    label { display: block; margin-bottom: 0.5rem; font-size: 0.875rem; font-weight: 500; }
+    
+    input, textarea {
+      width: 100%;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--primary); }
+    textarea { resize: vertical; min-height: 80px; }
+
+    button {
+      width: 100%;
+      padding: 0.75rem;
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--primary-hover); }
+    
+    .btn-danger { background: #ef4444; width: auto; padding: 0.5rem 1rem; }
+    .btn-danger:hover { background: #dc2626; }
+
+    .link-text {
+      text-align: center;
+      margin-top: 1rem;
+      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+    .link-text span { color: var(--primary); cursor: pointer; font-weight: 500; }
+
+    .alert {
+      padding: 0.75rem;
+      border-radius: 6px;
+      margin-bottom: 1rem;
+      font-size: 0.875rem;
+      display: none;
+    }
+    .alert.error { background: var(--error-bg); color: var(--error-text); display: block; border: 1px solid #fecaca; }
+    .alert.success { background: var(--success-bg); color: var(--success-text); display: block; border: 1px solid #bbf7d0; }
+
+    /* Dashboard Realtime Panel */
+    .dashboard-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .user-email { font-size: 0.875rem; color: var(--text-muted); }
+
+    /* Saved Data Container */
+    .notes-feed {
+      margin-top: 2rem;
+      max-height: 450px;
+      overflow-y: auto;
+      border-top: 2px dashed var(--border);
+      padding-top: 1.5rem;
+    }
+    
+    .note-card {
+      background: #fdfdfd;
+      border: 1px solid var(--border);
+      padding: 1rem;
+      border-radius: 8px;
+      margin-bottom: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+    }
+    
+    .note-details {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      flex-grow: 1;
+    }
+    .note-content { font-size: 0.95rem; white-space: pre-wrap; word-break: break-word; color: #1e293b; }
+    .note-phone-badge {
+      font-size: 0.8rem;
+      background: #e0f2fe;
+      color: #0369a1;
+      padding: 3px 8px;
+      border-radius: 4px;
+      width: fit-content;
+      font-weight: 600;
+    }
+
+    .delete-btn {
+      background: #fef2f2;
+      color: #dc2626;
+      border: 1px solid #fee2e2;
+      padding: 0.5rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      width: auto;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .delete-btn:hover {
+      background: #dc2626;
+      color: white;
+      border-color: #dc2626;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="loginView" class="view-container active">
+    <h2>Sign In</h2>
+    <div id="loginAlert" class="alert"></div>
+    <form id="loginForm">
+      <div class="form-group">
+        <label>Email Address</label>
+        <input type="email" id="loginEmail" required>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="loginPassword" required>
+      </div>
+      <button type="submit">Log In</button>
+    </form>
+    <p class="link-text">Need an account? <span id="goToSignup">Create one</span></p>
+  </div>
+
+  <div id="signupView" class="view-container">
+    <h2>Create Account</h2>
+    <div id="signupAlert" class="alert"></div>
+    <form id="signupForm">
+      <div class="form-group">
+        <label>Email Address</label>
+        <input type="email" id="signupEmail" required placeholder="name@domain.com">
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="signupPassword" required placeholder="••••••••">
+      </div>
+      <button type="submit">Register Account</button>
+    </form>
+    <p class="link-text">Already have an account? <span id="goToLogin">Sign in instead</span></p>
+  </div>
+
+  <div id="dashboardView" class="view-container">
+    <div class="dashboard-header">
+      <div>
+        <h2>Notebook Screen</h2>
+        <div class="user-email" id="displayEmail"></div>
+      </div>
+      <button id="logoutBtn" class="btn-danger">Sign Out</button>
+    </div>
+
+    <div id="dashboardAlert" class="alert"></div>
+
+    <form id="noteForm">
+      <div class="form-group">
+        <label>Write Note Content</label>
+        <textarea id="noteText" placeholder="Type a note entry..." required></textarea>
+      </div>
+      
+      <div class="form-group">
+        <label>Phone Number Box</label>
+        <input type="tel" id="notePhone" placeholder="Enter contact number...">
+      </div>
+
+      <button type="submit">Save to Screen & Database</button>
+    </form>
+
+    <h3 style="margin-top: 2rem; font-size: 1.1rem; color: var(--text);">Saved Entries Engine</h3>
+    <div class="notes-feed" id="notesList"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
+    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js";
+    import { getFirestore, collection, addDoc, query, where, onSnapshot, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
+
+    // Preserved existing operational Firebase SDK Project Credentials
+    const firebaseConfig = {
+      apiKey: "AIzaSyD3HEHHS1YlHzIPsAFMpDeBIaWMAXUpP2U",
+      authDomain: "rsnkkl.firebaseapp.com",
+      projectId: "rsnkkl",
+      storageBucket: "rsnkkl.firebasestorage.app",
+      messagingSenderId: "564929681620",
+      appId: "1:564929681620:web:50c4b95735f62becf68341"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const views = { login: document.getElementById('loginView'), signup: document.getElementById('signupView'), dashboard: document.getElementById('dashboardView') };
+    const alerts = { login: document.getElementById('loginAlert'), signup: document.getElementById('signupAlert'), dashboard: document.getElementById('dashboardAlert') };
+    let activeNotesListener = null;
+
+    function switchView(viewName) {
+      Object.values(views).forEach(v => v.classList.remove('active'));
+      views[viewName].classList.add('active');
+      clearAllAlerts();
+    }
+
+    document.getElementById('goToSignup').addEventListener('click', () => switchView('signup'));
+    document.getElementById('goToLogin').addEventListener('click', () => switchView('login'));
+
+    function showAlert(context, message, type) {
+      alerts[context].innerHTML = message;
+      alerts[context].className = `alert ${type}`;
+    }
+
+    function clearAllAlerts() {
+      Object.keys(alerts).forEach(key => { alerts[key].className = 'alert'; alerts[key].innerHTML = ''; });
+    }
+
+    // Monitor Auth State
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        document.getElementById('displayEmail').textContent = user.email;
+        switchView('dashboard');
+        loadDatabaseNotes(user.uid);
+      } else {
+        if (activeNotesListener) activeNotesListener();
+        document.getElementById('notesList').innerHTML = "";
+        if (!views.signup.classList.contains('active')) switchView('login');
+      }
+    });
+
+    // Register Account Action
+    document.getElementById('signupForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('signupEmail').value;
+      const password = document.getElementById('signupPassword').value;
+      if (password.length < 6) { showAlert('signup', 'Password must be 6+ characters.', 'error'); return; }
+      try {
+        await createUserWithEmailAndPassword(auth, email, password);
+        await signOut(auth);
+        document.getElementById('signupForm').reset();
+        switchView('login');
+        showAlert('login', 'Registered! Sign in to view your note screen.', 'success');
+      } catch (error) {
+        showAlert('signup', error.message, 'error');
+      }
+    });
+
+    // Login Action
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('loginEmail').value;
+      const password = document.getElementById('loginPassword').value;
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+        document.getElementById('loginForm').reset();
+      } catch (error) {
+        showAlert('login', "Authentication profile access error.", 'error');
+      }
+    });
+
+    document.getElementById('logoutBtn').addEventListener('click', () => signOut(auth));
+
+    // SAVE DATA ENTRY OPERATION
+    document.getElementById('noteForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const textElement = document.getElementById('noteText');
+      const phoneElement = document.getElementById('notePhone');
+      
+      // FIX 1: Read the input field values correctly and fall back gracefully if left empty
+      const text = textElement.value.trim();
+      const phone = phoneElement.value.trim();
+      if (!text) return;
+
+      try {
+        // FIX 2: Explicitly group and save text content and phone number into the Firestore document payload
+        await addDoc(collection(db, "notes"), {
+          content: text,
+          phone: phone || "No phone added", // Ensures empty fields don't store an empty string or crash
+          userId: auth.currentUser.uid,
+          timestamp: Date.now()
+        });
+        
+        textElement.value = "";
+        phoneElement.value = "";
+        showAlert('dashboard', 'Entry pushed live to database!', 'success');
+        setTimeout(() => { if(alerts.dashboard.classList.contains('success')) clearAllAlerts(); }, 2000);
+      } catch (error) {
+        showAlert('dashboard', `Write failure: ${error.message}`, 'error');
+      }
+    });
+
+    // STREAM LIVE SAVED DATA TO SCREEN
+    function loadDatabaseNotes(userId) {
+      const notesList = document.getElementById('notesList');
+
+      const q = query(
+        collection(db, "notes"), 
+        where("userId", "==", userId)
+      );
+      
+      activeNotesListener = onSnapshot(q, (snapshot) => {
+        notesList.innerHTML = "";
+        
+        if (snapshot.empty) {
+          notesList.innerHTML = `<p style="text-align:center; color:#64748b; padding: 1.5rem 0;">No saved items found on your profile screen.</p>`;
+          return;
+        }
+
+        let rawNotesArray = [];
+        snapshot.forEach((docSnap) => {
+          rawNotesArray.push({ id: docSnap.id, ...docSnap.data() });
+        });
+
+        // Client-side sorting array logic
+        rawNotesArray.sort((a, b) => b.timestamp - a.timestamp);
+
+        // Render documents safely to the interface screen
+        rawNotesArray.forEach((note) => {
+          const div = document.createElement('div');
+          div.className = 'note-card';
+          
+          const safeText = note.content.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+          
+          // FIX 3 & 4: Safe data retrieval. Wrapping the evaluation in a fallback block prevents 
+          // the app from trying to read '.replace()' on undefined values from old database records.
+          const currentPhoneString = note.phone || "No phone added";
+          const safePhone = currentPhoneString.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+          div.innerHTML = `
+            <div class="note-details">
+              <div class="note-content">${safeText}</div>
+              <div class="note-phone-badge">📞 Phone: ${safePhone}</div>
+            </div>
+            <button class="delete-btn" data-id="${note.id}">Delete</button>
+          `;
+          notesList.appendChild(div);
+        });
+      }, (error) => {
+        showAlert('dashboard', `Read stream blocked: ${error.message}`, 'error');
+      });
+    }
+
+    // INTERFACE DELETION TRACKER
+    document.getElementById('notesList').addEventListener('click', async (e) => {
+      if (e.target.classList.contains('delete-btn')) {
+        const docId = e.target.getAttribute('data-id');
+        try {
+          await deleteDoc(doc(db, "notes", docId));
+          showAlert('dashboard', 'Item erased from active database.', 'success');
+          setTimeout(() => { if(alerts.dashboard.classList.contains('success')) clearAllAlerts(); }, 2000);
+        } catch (error) {
+          showAlert('dashboard', `Deletion target fault: ${error.message}`, 'error');
+        }
+      }
+    });
+  </script>
+</body>
+</html>
